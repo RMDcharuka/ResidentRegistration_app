@@ -301,7 +301,8 @@ Runtime files created on first use (not shipped): `residence_db.sqlite`,
 | --- | --- |
 | Sinhala text shows as boxes on Linux | Install Noto Sans Sinhala (`sudo apt install fonts-noto-core` or `fonts-noto-sinhala`), or install Iskoola Pota into `~/.local/share/fonts/`. Iskoola Pota is not bundled with this project for licensing reasons. |
 | Sinhala vowel signs / conjuncts look slightly off on Linux | Tk 8.6 on X11 does not fully shape Sinhala with any font; run on Windows or print/open the HTML report in a browser for fully shaped text. |
-| `ModuleNotFoundError: No module named 'tkinter'` | Install Tk for your Python (`sudo apt install python3-tk` on Debian/Ubuntu; on Windows re-run the Python installer and enable **tcl/tk and IDLE**). |
+| `ModuleNotFoundError: No module named 'tkinter'` (running from source) | Install Tk for your Python (`sudo apt install python3-tk` on Debian/Ubuntu; on Windows re-run the Python installer, choose **Modify** and enable **tcl/tk and IDLE**). |
+| Built `.exe` shows “Failed to execute script 'app' … No module named 'tkinter'” | The Python used to build the `.exe` had no Tkinter, so PyInstaller could not bundle it. Re-run the Python installer → **Modify** → tick **tcl/tk and IDLE**, verify `py -3.8 -c "import tkinter"`, then rebuild with `build_windows7.bat`. |
 | Splash shows an error and closes at start-up | The folder containing the app/exe is not writable, or the database file is damaged/locked. Check `residence_app.log`; move the `.exe` to a user-writable folder. |
 | Built `.exe` fails on Windows 7 with a missing DLL / api-ms-win-crt error | Install the Universal C Runtime update (`KB2999226`) and `KB2533623`, and rebuild with Python 3.8.10 + PyInstaller 5.13.2 as described above. |
 | Report does not open | A default web browser is not configured. Open the generated `.html` file from the `reports/` folder manually; check `Tools → Database Location` or `residence_app.log` for the folder. |

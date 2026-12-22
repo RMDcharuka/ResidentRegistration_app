@@ -32,6 +32,11 @@ echo Using interpreter:
 %PY% --version
 echo.
 
+echo Checking Tkinter availability ...
+%PY% -c "import tkinter" >nul 2>&1
+if errorlevel 1 goto :no_tkinter
+echo Tkinter found.
+
 echo [1/3] Installing pinned build tooling ...
 %PY% -m pip install --upgrade "pip==24.0" "setuptools<70" "wheel"
 if errorlevel 1 goto :failed
@@ -44,6 +49,8 @@ if errorlevel 1 goto :failed
 echo.
 echo [3/3] Building OfficialResidenceManager.exe ...
 %PY% -m PyInstaller --noconfirm --clean --onefile --windowed ^
+    --hidden-import tkinter --hidden-import tkinter.ttk ^
+    --hidden-import tkinter.font ^
     --name OfficialResidenceManager app.py
 if errorlevel 1 goto :failed
 if not exist "dist\OfficialResidenceManager.exe" goto :failed
@@ -60,6 +67,15 @@ echo  next to the .exe on first run.
 echo ===========================================================================
 pause
 exit /b 0
+
+:no_tkinter
+echo.
+echo [ERROR] This Python installation does not include Tkinter.
+echo         The .exe cannot run without it.
+echo         Re-run the Python installer, choose Modify, tick
+echo         "tcl/tk and IDLE", finish the installer, then run this script again.
+pause
+exit /b 1
 
 :failed
 echo.
