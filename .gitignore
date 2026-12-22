@@ -1,0 +1,17 @@
+# Runtime data (created on first run)
+residence_db.sqlite
+residence_db.sqlite-journal
+residence_db.sqlite-wal
+residence_db.sqlite-shm
+residence_app.log
+reports/
+
+# Python / build artifacts
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.spec
+*.egg-info/
+.venv/
+venv/
