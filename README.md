@@ -53,20 +53,31 @@ residence_app` to check syntax.)
 | Screen | What it does |
 | --- | --- |
 | **Splash** | Borderless, centred, dark-blue-framed window with a house + hospital vector banner, bilingual titles, green progress bar, live status text (`Version 1.0 \| Windows 7 Edition`) and status text. It opens the main menu automatically once the database is ready. |
-| **Main Menu** | Menu bar `ගොනුව / File`, `මෙවලම් / Tools`, `උපකාර / Help`; dark-blue banner with three live count boxes (Total, Vacant in green, Occupied in red); **exactly three** large action buttons (Blue **Search & Status**, Green **Add New Residence**, Orange **Add User / Officer**); bottom-right `පිටවීම / Exit` with Yes/No confirmation; status bar. |
-| **Search & Status** | The top search frame contains only a read-only **Hospital** dropdown and a **Search** button. Choosing a hospital immediately updates the two-part Vacant (green) / Occupied (red) banner and the table. Rows are red for occupied and green for vacant. Columns: `අනු අංකය`, `රෝහල`, `නිල නිවාසය`, `පදිංචි නිලධාරියාගේ නම`, `තත්ත්වය (Status)`. Four buttons below: `+ නව දත්ත (Add)`, `සංස්කරණය (Edit)`, `ඉවත් කරන්න (Remove)` (with confirmation and cascade delete of history), `පිටවීම (Exit)` (returns to the Main Menu). |
+| **Main Menu** | Menu bar `ගොනුව / File`, `මෙවලම් / Tools`, `උපකාර / Help`; dark-blue banner with three live count boxes (Total, Vacant in green, Occupied in red); live **All Residences — Right Now** table listing every residence across all hospitals (Hospital, Residence, Officer, Status; occupied red / vacant green, scrollable) with a **සියල්ල මුද්‍රණය / Print All** button; **exactly three** large action buttons in one row below (Blue **Search & Status**, Green **Add New Residence**, Orange **Add User / Officer**); bottom-right `පිටවීම / Exit` with Yes/No confirmation; status bar. |
+| **Search & Status** | The top filter frame contains only a read-only **Hospital** dropdown (no Search button). Choosing a hospital immediately updates the two-part Vacant (green) / Occupied (red) banner and the table. Rows are red for occupied and green for vacant. Columns: `අනු අංකය`, `රෝහල`, `නිල නිවාසය`, `පදිංචි නිලධාරියාගේ නම`, `තත්ත්වය (Status)`. Four buttons below: `+ නව දත්ත (Add)`, `සංස්කරණය (Edit)`, `ඉවත් කරන්න (Remove)` (with confirmation and cascade delete of history), `පිටවීම (Exit)` (returns to the Main Menu). |
+| **Print All Residences** | One click on **Print All** (or `File → Print All Residences`) builds a single print-ready HTML report containing the summary counts, a per-hospital summary table, and the full residence table for **every** hospital — all tables at once in one print job. |
 | **Add New Residence** | Small popup with just two stacked fields — read-only **Select Hospital** dropdown and **Official Residence** entry — plus Save (green) / Cancel. Duplicate `(Hospital + Official Residence)` pairs are rejected with a friendly bilingual message. New residences are saved as vacant (`is_in_use = 0`). |
 | **Add User / Officer** | All 12 fields on one screen in a 2-column × 6-row grid. Left: `id` (read-only), `site_no`, `site`, `hospital` dropdown, `official_residence` dropdown filtered by the chosen hospital (you may also type a brand-new name), `officer_name`. Right: `designation`, `residence_date` (defaults to today, `YYYY-MM-DD`), `is_in_use` Yes/No radios, `assessment_date`, `assessment_value` (with a `Rs.` prefix), `charging_basis` dropdown. Saving updates the existing record with the same hospital + residence pair, or inserts a new one. |
 | **Edit Residence & History** | Split view with a header strip (residence, hospital, id, live status badge). **Left**: editable `site_no`, `site`, `officer_name`, `designation`, `residence_date`, Yes/No radios, `assessment_date`, `assessment_value`, `charging_basis`. Selecting **No** on an occupied record reveals the yellow **Dispatch** panel (Dispatch Date defaulting to today, and Reason: `Transferred`, `Retired`, `Resigned`, `Other`) and turns the badge yellow — `තත්ත්වය: පිටවී ඇත (පුරප්පාඩු) / Status: Vacated (Dispatch)`. On save the current officer is archived into `occupancy_history` and the current officer fields are cleared. **Right**: total past-occupant count and the history table (`පදිංචිකරුගේ නම`, `තනතුර`, `පදිංචි වූ දිනය`, `පිටවූ දිනය`, `හේතුව / විස්තර`). **Bottom**: `වෙනස්කම් සුරකින්න (Save Changes)`, `ඉතිහාසය මුද්‍රණය (Print History Report)`, `අවලංගු කරන්න (Cancel)`. |
 
-### Printing history
+### Printing reports
 
-**Print History Report** writes a self-contained UTF-8 HTML report to the
-`reports/` folder (next to `app.py` / the `.exe`) named
+**Print History Report** (inside Edit) writes a self-contained UTF-8 HTML report
+to the `reports/` folder (next to `app.py` / the `.exe`) named
 `occupancy_history_<id>_<YYYYMMDD_HHMMSS>.html` and opens it in the default web
 browser. The page opens the browser print dialog automatically
 (`window.print()`) and also has a manual Print button. Reports are plain files,
 so they can be e-mailed or archived.
+
+**Print All** (on the Main Menu, also available in `ගොනුව / File → සියලු නිල
+නිවාස මුද්‍රණය / Print All Residences`) writes
+`all_residences_overview_<YYYYMMDD_HHMMSS>.html` in the same `reports/` folder
+and opens it in the browser with the print dialog. That single print job
+contains the current summary counts, a hospital summary table and **every
+hospital's residence table at once** (all current residences, site details,
+current officer, designation and status) — no need to select and print each
+hospital separately. The dashboard table and printable report always reflect
+the latest saved data.
 
 ### Keyboard shortcuts
 
@@ -273,7 +284,7 @@ resident_app/
 │   ├── application.py              ResidenceApp controller: menus, navigation, errors
 │   ├── config.py                   Names, palette, fonts, sizes, paths, option lists
 │   ├── database.py                 SQLite schema, seeding, validation, CRUD, history
-│   ├── reports.py                  UTF-8 HTML history report builder/opener
+│   ├── reports.py                  UTF-8 HTML history + all-residences overview reports
 │   └── ui/
 │       ├── __init__.py
 │       ├── helpers.py              ttk styling, buttons, fields, money widget, badges
@@ -286,7 +297,7 @@ resident_app/
 │           ├── officer_form.py     Add User / Officer 12-field form
 │           └── edit_residence.py   Edit Residence & Occupancy History split view
 └── tests/
-    └── test_database.py            Standard-library unittest suite (34 tests)
+    └── test_database.py            Standard-library unittest suite (38 tests)
 ```
 
 Runtime files created on first use (not shipped): `residence_db.sqlite`,

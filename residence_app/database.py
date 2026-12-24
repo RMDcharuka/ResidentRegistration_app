@@ -351,6 +351,16 @@ class Database(object):
             (hospital,),
         )
 
+    def list_all_residences(self):
+        """Return every residence across all hospitals for the live overview."""
+        return self._fetchall_dicts(
+            """
+            SELECT * FROM residences
+            ORDER BY hospital COLLATE NOCASE, hospital,
+                     official_residence COLLATE NOCASE, official_residence, id
+            """
+        )
+
     def list_residence_names(self, hospital):
         rows = self.conn.execute(
             """

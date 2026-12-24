@@ -224,6 +224,322 @@ def write_history_report(report_dir, residence, history, generated_at=None):
     return str(path)
 
 
+# -- all-residences dashboard overview report --------------------------------
+OVERVIEW_COLUMNS = (
+    ("id", "අංකය / No."),
+    ("official_residence", "නිල නිවාසය / Residence"),
+    ("site_no", "සයිට් අංකය / Site No."),
+    ("site", "ස්ථානය / Site"),
+    ("officer_name", "පදිංචි නිලධාරියාගේ නම / Current Officer"),
+    ("designation", "තනතුර / Designation"),
+    ("status", "තත්ත්වය / Status"),
+)
+
+
+def _group_by_hospital(records):
+    """Group residence records by hospital, sorted by hospital then residence."""
+    groups = []
+    index = {}
+    for record in records or []:
+        hospital = str(record.get("hospital") or "").strip() or "—"
+        key = hospital.casefold()
+        if key not in index:
+            index[key] = len(groups)
+            groups.append({"hospital": hospital, "records": []})
+        groups[index[key]]["records"].append(record)
+    for group in groups:
+        group["records"].sort(
+            key=lambda r: (
+                str(r.get("official_residence") or "").casefold(),
+                str(r.get("official_residence") or ""),
+                int(r.get("id") or 0),
+            )
+        )
+    groups.sort(key=lambda g: g["hospital"].casefold())
+    return groups
+
+
+def _occupancy_counts(records):
+    records = records or []
+    total = len(records)
+    occupied = sum(1 for r in records if int(r.get("is_in_use") or 0) == 1)
+    return {"total": total, "vacant": total - occupied, "occupied": occupied}
+
+
+_OVERVIEW_STYLE = """
+  @page { size: A4 portrait; margin: 12mm; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px; color: #1A202C; background: #F0F0F0;
+    font-family: "Iskoola Pota", "Noto Sans Sinhala", "Nirmala UI", "Tahoma", sans-serif;
+    font-size: 13px; line-height: 1.5;
+  }
+  .page { max-width: 960px; margin: 0 auto; background: #FFFFFF; border: 1px solid #A0AEC0; }
+  .banner { background: #164A8A; color: #FFFFFF; padding: 22px 28px 18px; }
+  .banner .si { font-size: 25px; font-weight: 700; margin: 0 0 4px; }
+  .banner .en { font-size: 15px; font-weight: 600; margin: 0; color: #DCE9F7; }
+  .banner .sub { font-size: 12px; margin: 8px 0 0; color: #DCE9F7; }
+  .accent { height: 5px; background: #7AE582; }
+  .content { padding: 22px 28px 26px; }
+  .summary-grid { display: flex; gap: 12px; margin-bottom: 20px; }
+  .summary-box {
+    flex: 1; border: 1px solid #CBD5E0; border-left: 6px solid #2B6CB0;
+    background: #F8FAFC; padding: 10px 14px;
+  }
+  .summary-box.vacant { border-left-color: #38A169; }
+  .summary-box.occupied { border-left-color: #C53030; }
+  .summary-box .label { font-size: 11px; font-weight: 700; color: #4A5568; }
+  .summary-box .value { font-size: 24px; font-weight: 700; color: #164A8A; }
+  .summary-box.vacant .value { color: #276749; }
+  .summary-box.occupied .value { color: #9B1C1C; }
+  .section-title { font-size: 16px; font-weight: 700; color: #164A8A; margin: 0 0 8px; }
+  .hospital-heading {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+    background: #EBF4FF; border: 1px solid #BEE3F8; border-left: 6px solid #2B6CB0;
+    padding: 8px 12px; margin: 22px 0 8px; break-after: avoid; page-break-after: avoid;
+  }
+  .hospital-heading .name { font-size: 15px; font-weight: 700; color: #164A8A; }
+  .hospital-heading .meta { font-size: 11.5px; font-weight: 700; color: #1A202C; white-space: nowrap; }
+  .hospital-heading .meta .v { color: #276749; }
+  .hospital-heading .meta .o { color: #9B1C1C; }
+  table { width: 100%; border-collapse: collapse; margin-top: 2px; }
+  thead th {
+    background: #164A8A; color: #FFFFFF; font-size: 11.5px; font-weight: 700;
+    text-align: left; padding: 8px 6px; border: 1px solid #164A8A;
+  }
+  tbody td { padding: 7px 6px; border: 1px solid #CBD5E0; vertical-align: top; }
+  tbody tr:nth-child(even) td { background: #F7FAFC; }
+  tbody td.num { text-align: center; white-space: nowrap; }
+  tbody td.status { white-space: nowrap; text-align: center; font-weight: 700; }
+  tbody tr.occupied td.status { color: #9B1C1C; }
+  tbody tr.vacant td.status { color: #276749; }
+  tbody tr.summary-row td { font-weight: 700; }
+  tbody td.empty { text-align: center; color: #4A5568; padding: 20px 10px; font-style: italic; }
+  .footer {
+    margin-top: 24px; padding-top: 10px; border-top: 1px solid #CBD5E0;
+    font-size: 11px; color: #4A5568; display: flex; justify-content: space-between; gap: 16px;
+  }
+  .print-bar { max-width: 960px; margin: 0 auto 12px; text-align: right; }
+  .print-btn {
+    background: #2B6CB0; color: #FFFFFF; border: 0; padding: 10px 20px;
+    font: inherit; font-weight: 700; cursor: pointer; border-radius: 2px;
+  }
+  .print-btn:hover { background: #22548A; }
+  @media print {
+    body { background: #FFFFFF; padding: 0; font-size: 11.5px; }
+    .page { max-width: none; border: 0; }
+    .no-print { display: none !important; }
+    .content { padding: 14px 0 0; }
+    .banner { padding: 16px 20px 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    thead th, .accent, .summary-box, .summary-box .value, .hospital-heading {
+      -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    }
+    tr { page-break-inside: avoid; break-inside: avoid; }
+  }
+"""
+
+
+def _overview_status_cell(is_in_use):
+    if int(is_in_use or 0) == 1:
+        return '<td class="status">පදිංචි වී ඇත / Occupied</td>', "occupied"
+    return '<td class="status">පුරප්පාඩුයි / Vacant</td>', "vacant"
+
+
+def build_overview_report_html(records, counts=None, generated_at=None):
+    """Return one print-ready UTF-8 HTML document with every hospital table."""
+    if generated_at is None:
+        generated_at = datetime.now()
+    stamp = generated_at.strftime("%Y-%m-%d %H:%M:%S")
+    overall = _occupancy_counts(records)
+    if counts:
+        overall = {
+            "total": int(counts.get("total", overall["total"])),
+            "vacant": int(counts.get("vacant", overall["vacant"])),
+            "occupied": int(counts.get("occupied", overall["occupied"])),
+        }
+    groups = _group_by_hospital(records)
+
+    summary_rows = []
+    if groups:
+        for group in groups:
+            group_counts = _occupancy_counts(group["records"])
+            summary_rows.append(
+                "<tr>"
+                "<td>{}</td>"
+                '<td class="num">{}</td>'
+                '<td class="num">{}</td>'
+                '<td class="num">{}</td>'
+                "</tr>".format(
+                    _e(group["hospital"]),
+                    group_counts["total"],
+                    group_counts["vacant"],
+                    group_counts["occupied"],
+                )
+            )
+        summary_rows.append(
+            '<tr class="summary-row">'
+            '<td>මුළු එකතුව / Total</td>'
+            '<td class="num">{}</td><td class="num">{}</td><td class="num">{}</td>'
+            "</tr>".format(overall["total"], overall["vacant"], overall["occupied"])
+        )
+    else:
+        summary_rows.append(
+            '<tr><td colspan="4" class="empty">'
+            "නිල නිවාස කිසිවක් නොමැත / No residences recorded"
+            "</td></tr>"
+        )
+
+    headings = "".join("<th>{}</th>".format(html.escape(label)) for _key, label in OVERVIEW_COLUMNS)
+    sections = []
+    for group in groups:
+        group_counts = _occupancy_counts(group["records"])
+        body_rows = []
+        for record in group["records"]:
+            status_cell, status_class = _overview_status_cell(record.get("is_in_use"))
+            body_rows.append(
+                '<tr class="{}">'
+                '<td class="num">{}</td>'
+                "<td>{}</td>"
+                "<td>{}</td>"
+                "<td>{}</td>"
+                "<td>{}</td>"
+                "<td>{}</td>"
+                "{}</tr>".format(
+                    status_class,
+                    _e(record.get("id")),
+                    _e(record.get("official_residence")),
+                    _e(record.get("site_no")),
+                    _e(record.get("site")),
+                    _e(record.get("officer_name")),
+                    _e(record.get("designation")),
+                    status_cell,
+                )
+            )
+        if not body_rows:
+            body_rows.append(
+                '<tr><td colspan="7" class="empty">'
+                "නිල නිවාස නොමැත / No residences</td></tr>"
+            )
+        sections.append(
+            """
+    <div class="hospital-section">
+      <div class="hospital-heading">
+        <div class="name">{hospital}</div>
+        <div class="meta">මුළු {total} &nbsp;|&nbsp; <span class="v">පුරප්පාඩු {vacant}</span> &nbsp;|&nbsp; <span class="o">පදිංචි {occupied}</span></div>
+      </div>
+      <table>
+        <thead><tr>{headings}</tr></thead>
+        <tbody>
+          {rows}
+        </tbody>
+      </table>
+    </div>""".format(
+                hospital=_e(group["hospital"]),
+                total=group_counts["total"],
+                vacant=group_counts["vacant"],
+                occupied=group_counts["occupied"],
+                headings=headings,
+                rows="\n          ".join(body_rows),
+            )
+        )
+
+    sections_html = "\n".join(sections) if sections else (
+        '\n    <p class="empty-note">දත්ත නොමැත / No data available.</p>'
+    )
+    return """<!DOCTYPE html>
+<html lang="si">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>සියලු නිල නිවාස දෘශ්‍ය සාරාංශය / All Residences Overview Report</title>
+<style>{style}</style>
+</head>
+<body>
+<div class="print-bar no-print">
+  <button type="button" class="print-btn" onclick="window.print();">සියල්ල මුද්‍රණය කරන්න / Print All</button>
+</div>
+<div class="page">
+  <div class="banner">
+    <p class="si">{app_si}</p>
+    <p class="en">{app_en}</p>
+    <p class="sub">සියලු නිල නිවාස දෘශ්‍ය සාරාංශය / All Residences Overview Report</p>
+  </div>
+  <div class="accent"></div>
+  <div class="content">
+    <div class="summary-grid">
+      <div class="summary-box">
+        <div class="label">මුළු නිවාස / Total Residences</div>
+        <div class="value">{total}</div>
+      </div>
+      <div class="summary-box vacant">
+        <div class="label">පුරප්පාඩුයි / Vacant</div>
+        <div class="value">{vacant}</div>
+      </div>
+      <div class="summary-box occupied">
+        <div class="label">පදිංචි වී ඇත / Occupied</div>
+        <div class="value">{occupied}</div>
+      </div>
+    </div>
+
+    <h2 class="section-title">රෝහල් සාරාංශය / Hospital Summary</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>රෝහල / Hospital</th>
+          <th>මුළු / Total</th>
+          <th>පුරප්පාඩු / Vacant</th>
+          <th>පදිංචි / Occupied</th>
+        </tr>
+      </thead>
+      <tbody>
+        {summary_rows}
+      </tbody>
+    </table>
+
+    <h2 class="section-title" style="margin-top: 24px;">රෝහල අනුව නිල නිවාස / Residences by Hospital</h2>
+    {sections}
+
+    <div class="footer">
+      <span>වාර්තාව සකසන ලදී / Generated: {stamp}</span>
+      <span>{app_si} | Version {version}</span>
+    </div>
+  </div>
+</div>
+<script>
+  // Open the print dialog once the page and Sinhala fonts have rendered.
+  window.addEventListener("load", function () {{
+    window.setTimeout(function () {{ window.print(); }}, 500);
+  }});
+</script>
+</body>
+</html>
+""".format(
+        style=_OVERVIEW_STYLE,
+        app_si=html.escape(APP_NAME_SI),
+        app_en=html.escape(APP_NAME_EN),
+        total=overall["total"],
+        vacant=overall["vacant"],
+        occupied=overall["occupied"],
+        summary_rows="\n        ".join(summary_rows),
+        sections=sections_html,
+        stamp=html.escape(stamp),
+        version=html.escape(VERSION),
+    )
+
+
+def write_overview_report(report_dir, records, counts=None, generated_at=None):
+    """Write the all-residences overview HTML into ``report_dir``."""
+    now = generated_at or datetime.now()
+    folder = Path(report_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    filename = "all_residences_overview_{}.html".format(now.strftime("%Y%m%d_%H%M%S"))
+    path = folder / filename
+    document = build_overview_report_html(records, counts=counts, generated_at=now)
+    with open(str(path), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(document)
+    return str(path)
+
+
 def open_report_in_browser(path):
     """Open a generated report with the system default browser."""
     target = Path(path).resolve()

@@ -8,6 +8,7 @@ from tkinter import font as tkfont
 from tkinter import messagebox
 
 from . import config as C
+from . import reports as reports_module
 from .database import Database, ValidationError
 from .ui.dialogs.add_residence import AddResidenceDialog
 from .ui.dialogs.edit_residence import EditResidenceDialog
@@ -152,6 +153,10 @@ class ResidenceApp(object):
         file_menu.add_command(
             label="නිලධාරීන් ඇතුළත් කිරීම / Add User / Officer",
             command=self._menu_add_officer, accelerator="Ctrl+O",
+        )
+        file_menu.add_command(
+            label="සියලු නිල නිවාස මුද්‍රණය / Print All Residences",
+            command=lambda: self.print_all_residences(parent=self.root),
         )
         file_menu.add_separator()
         file_menu.add_command(
@@ -378,6 +383,31 @@ class ResidenceApp(object):
             except tk.TclError:
                 pass
 
+    def print_all_residences(self, parent=None):
+        """Generate the all-residences overview report and open it to print."""
+        if self.db is None:
+            return None
+        target = parent or self.root
+        try:
+            records = self.db.list_all_residences()
+            counts = self.db.get_counts()
+            path = reports_module.write_overview_report(
+                self.reports_dir, records, counts=counts,
+            )
+            opened = reports_module.open_report_in_browser(path)
+        except Exception as exc:
+            self.handle_exception(target, exc, "print all residences overview")
+            return None
+        if not opened:
+            messagebox.showwarning(
+                "මුද්‍රණ වාර්තාව / Print Report",
+                "වාර්තාව සුරකින ලදී, නමුත් බ්‍රව්සරය ස්වයංක්‍රීයව විවෘත කළ නොහැක.\n"
+                "The report was saved, but the browser could not be opened automatically.\n\n"
+                "{}".format(path),
+                parent=target,
+            )
+        return path
+
     # -- exit and error dialogs ---------------------------------------------
     def confirm_exit(self):
         if self._closing:
@@ -446,6 +476,8 @@ class ResidenceApp(object):
             "   Edit — select a residence, choose No to dispatch the officer, then save. The occupant is archived in history.\n\n"
             "5. ඉතිහාසය මුද්‍රණය — Edit තුළ Print History Report ඔබන්න. UTF-8 HTML වාර්තාව බ්‍රව්සරයේ විවෘත වී මුද්‍රණ කවුළුව පෙන්වයි.\n"
             "   Print History Report — opens a UTF-8 HTML report and the browser print dialog.\n\n"
+            "6. සියලු නිල නිවාස — ප්‍රධාන මෙනුවේ දකුණු පසින් සියලු රෝහල්වල නිල නිවාස දැක ගත හැක. 'සියල්ල මුද්‍රණය / Print All' ඔබා සියලු වගු එකවර මුද්‍රණය කරන්න.\n"
+            "   All Residences — see every hospital on the main menu; click Print All to print all tables at once.\n\n"
             "කෙටි මාර්ග / Shortcuts: Ctrl+F Search, Ctrl+N Add Residence, Ctrl+O Add Officer, Ctrl+R Refresh"
         )
         messagebox.showinfo("භාවිත මාර්ගෝපදේශය / User Guide", guide, parent=parent)

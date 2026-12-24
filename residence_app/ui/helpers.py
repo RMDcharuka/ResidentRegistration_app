@@ -218,6 +218,27 @@ def configure_styles(root):
     )
 
     style.configure(
+        "Overview.Treeview",
+        background=C.WHITE, fieldbackground=C.WHITE, foreground=C.TEXT,
+        rowheight=27, font=C.F_SMALL, borderwidth=0, relief="flat",
+    )
+    style.map(
+        "Overview.Treeview",
+        background=[("selected", C.PRIMARY)],
+        foreground=[("selected", C.WHITE)],
+    )
+    style.configure(
+        "Overview.Treeview.Heading",
+        background=C.HEADER, foreground=C.WHITE, font=C.F_SMALL_BOLD,
+        relief="flat", padding=(5, 6), borderwidth=1,
+    )
+    style.map(
+        "Overview.Treeview.Heading",
+        background=[("active", C.HEADER_ACTIVE)],
+        foreground=[("active", C.WHITE)],
+    )
+
+    style.configure(
         "History.Treeview",
         background=C.WHITE, fieldbackground=C.WHITE, foreground=C.TEXT,
         rowheight=31, font=C.F_TINY, borderwidth=0, relief="flat",

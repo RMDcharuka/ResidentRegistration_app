@@ -11,6 +11,7 @@ import shutil
 import sqlite3
 import tempfile
 import unittest
+from datetime import datetime
 
 from residence_app import config
 from residence_app.database import (
@@ -22,7 +23,12 @@ from residence_app.database import (
     today_str,
     validate_date_value,
 )
-from residence_app.reports import build_history_report_html, write_history_report
+from residence_app.reports import (
+    build_history_report_html,
+    build_overview_report_html,
+    write_history_report,
+    write_overview_report,
+)
 
 
 class DatabaseTestCase(unittest.TestCase):
@@ -110,6 +116,22 @@ class SeedAndSchemaTests(DatabaseTestCase):
         finally:
             reopened.close()
         self.db = Database(self.db_path)
+
+    def test_list_all_residences_covers_every_hospital(self):
+        records = self.db.list_all_residences()
+        self.assertEqual(len(records), 15)
+        self.assertEqual(
+            {record["hospital"] for record in records},
+            set(self.db.list_hospitals()),
+        )
+        keys = [
+            (record["hospital"].casefold(),
+             record["official_residence"].casefold(), record["id"])
+            for record in records
+        ]
+        self.assertEqual(keys, sorted(keys))
+        new_id = self.db.add_residence("Ratnapura Provincial Hospital", "OR/RPH/09")
+        self.assertIn(new_id, [record["id"] for record in self.db.list_all_residences()])
 
     def test_hospital_filtered_counts(self):
         self.assertEqual(
@@ -517,6 +539,63 @@ class ReportTests(DatabaseTestCase):
         with open(path, "r", encoding="utf-8") as handle:
             content = handle.read()
         self.assertIn("Dr. Piyal Weerasinghe", content)
+
+    def test_overview_report_contains_all_hospital_tables(self):
+        records = self.db.list_all_residences()
+        counts = self.db.get_counts()
+        document = build_overview_report_html(
+            records, counts=counts, generated_at=datetime(2024, 5, 2, 10, 15),
+        )
+        self.assertIn('<meta charset="utf-8">', document)
+        self.assertIn("window.print()", document)
+        self.assertIn("All Residences Overview Report", document)
+        self.assertIn("Hospital Summary", document)
+        for hospital in self.db.list_hospitals():
+            self.assertIn(hospital, document)
+        for record in records:
+            self.assertIn(record["official_residence"], document)
+        self.assertIn("OR/CNH/01", document)
+        self.assertIn("OR/RPH/02", document)
+        self.assertIn("2024-05-02 10:15:00", document)
+        # Summary counts: 15 total / 8 vacant / 7 occupied
+        self.assertIn(">15<", document)
+        self.assertIn(">8<", document)
+        self.assertIn(">7<", document)
+
+    def test_overview_report_escapes_html_and_handles_empty(self):
+        records = [
+            {"id": 1, "hospital": "A & B Hospital", "official_residence": "<b>R1</b>",
+             "site_no": None, "site": None, "officer_name": "<script>x</script>",
+             "designation": None, "is_in_use": 1},
+            {"id": 2, "hospital": "A & B Hospital", "official_residence": "R2",
+             "site_no": None, "site": None, "officer_name": None,
+             "designation": None, "is_in_use": 0},
+        ]
+        document = build_overview_report_html(records)
+        self.assertNotIn("<script>x</script>", document)
+        self.assertNotIn("<b>R1</b>", document)
+        self.assertIn("A &amp; B Hospital", document)
+        self.assertIn("&lt;b&gt;R1&lt;/b&gt;", document)
+        self.assertIn("&lt;script&gt;x&lt;/script&gt;", document)
+        empty = build_overview_report_html([], counts={"total": 0, "vacant": 0, "occupied": 0})
+        self.assertIn("No residences recorded", empty)
+        self.assertIn("No data available", empty)
+
+    def test_write_overview_report_creates_utf8_file(self):
+        path = write_overview_report(
+            os.path.join(self.temp_dir, "reports"),
+            self.db.list_all_residences(),
+            counts=self.db.get_counts(),
+            generated_at=datetime(2024, 5, 2, 10, 15, 30),
+        )
+        self.assertTrue(os.path.exists(path))
+        self.assertTrue(os.path.basename(path).startswith("all_residences_overview_"))
+        self.assertTrue(path.endswith(".html"))
+        with open(path, "r", encoding="utf-8") as handle:
+            content = handle.read()
+        self.assertIn("Galle Karapitiya Teaching Hospital", content)
+        self.assertIn("Dr. Anura Perera", content)
+        self.assertNotIn("<script>x</script>", content)
 
 
 class ConfigTests(unittest.TestCase):

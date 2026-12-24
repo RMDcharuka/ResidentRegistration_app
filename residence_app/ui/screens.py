@@ -17,6 +17,9 @@ class MainMenuScreen(tk.Frame):
         self.total_count_label = None
         self.vacant_count_label = None
         self.occupied_count_label = None
+        self.overview_tree = None
+        self.overview_empty_label = None
+        self.print_all_button = None
         self._build()
         self.refresh_summary()
 
@@ -85,17 +88,29 @@ class MainMenuScreen(tk.Frame):
             font=C.F_TINY, fg=C.MUTED, bg=C.BG, anchor="w",
         ).pack(side="left", pady=6)
 
-        # Main content
+        # Main content: header with Print All, live summary cards, the live
+        # all-residences table and the three large service buttons below it.
         content = tk.Frame(self, bg=C.BG)
-        content.pack(fill="both", expand=True, padx=26, pady=(13, 6))
+        content.pack(fill="both", expand=True, padx=26, pady=(8, 5))
 
+        topbar = tk.Frame(content, bg=C.BG)
+        topbar.grid(row=0, column=0, sticky="ew", pady=(0, 5))
         tk.Label(
-            content, text="දැනට ඇති තත්ත්වය / Current Overview",
+            topbar, text="දැනට ඇති තත්ත්වය / Current Overview",
             font=C.font_spec(12, "bold"), fg=C.HEADER, bg=C.BG, anchor="w",
-        ).pack(fill="x", pady=(0, 6))
+        ).pack(side="left")
+        self.print_all_button = make_button(
+            topbar, "සියල්ල මුද්‍රණය / Print All",
+            self._on_print_all, C.HEADER, C.HEADER_ACTIVE,
+            font=C.F_SMALL_BOLD, padx=12, pady=3,
+        )
+        self.print_all_button.pack(side="right")
+
+        content.grid_columnconfigure(0, weight=1)
+        content.grid_rowconfigure(2, weight=1)
 
         summary = tk.Frame(content, bg=C.BG)
-        summary.pack(fill="x")
+        summary.grid(row=1, column=0, sticky="ew")
         for col in range(3):
             summary.grid_columnconfigure(col, weight=1, uniform="summary")
         self.total_count_label = self._build_summary_card(
@@ -108,46 +123,89 @@ class MainMenuScreen(tk.Frame):
             summary, 2, "පදිංචි වී ඇත", "Occupied", C.RED, C.RED_BG,
         )
 
-        # Three large action buttons in one row (and no other action buttons)
-        action_section = tk.Frame(self, bg=C.BG)
-        action_section.pack(fill="both", expand=True, padx=26, pady=(16, 2))
+        overview = tk.Frame(content, bg=C.BG)
+        overview.grid(row=2, column=0, sticky="nsew", pady=(9, 0))
+        overview.grid_columnconfigure(0, weight=1)
+        overview.grid_rowconfigure(1, weight=1)
         tk.Label(
-            action_section, text="අවශ්‍ය සේවාව තෝරන්න / Select a service",
-            font=C.font_spec(12, "bold"), fg=C.HEADER, bg=C.BG, anchor="w",
-        ).pack(fill="x", pady=(0, 8))
+            overview,
+            text="සියලු නිල නිවාස — දැන් / All Residences — Right Now",
+            font=C.font_spec(11, "bold"), fg=C.HEADER, bg=C.BG, anchor="w",
+        ).grid(row=0, column=0, sticky="w", pady=(0, 4))
 
-        self.action_frame = tk.Frame(action_section, bg=C.BG)
-        self.action_frame.pack(fill="x")
-        for col in range(3):
-            self.action_frame.grid_columnconfigure(col, weight=1, uniform="actions")
-
-        # Sinhala labels wrap onto two short lines so the large text never
-        # clips on 1024x768 screens (where the window is about 960 px wide).
-        self.search_button = make_button(
-            self.action_frame,
-            "සොයන්න සහ\nතත්ත්වය\nSearch & Status",
-            self.app.show_search, C.PRIMARY, C.PRIMARY_ACTIVE,
-            font=C.F_BUTTON_LARGE, padx=12, pady=29, fg=C.WHITE,
+        table_wrap = tk.Frame(
+            overview, bg=C.WHITE, highlightbackground=C.BORDER, highlightthickness=1,
         )
-        self.search_button.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        table_wrap.grid(row=1, column=0, sticky="nsew")
+        table_wrap.grid_rowconfigure(0, weight=1)
+        table_wrap.grid_columnconfigure(0, weight=1)
+        self.overview_columns = (
+            ("hospital", "රෝහල / Hospital", 280, 150, True, "w"),
+            ("official_residence", "නිල නිවාසය / Residence", 205, 110, True, "w"),
+            ("officer_name", "පදිංචි නිලධාරියා / Officer", 225, 130, True, "w"),
+            ("status", "තත්ත්වය / Status", 185, 170, False, "center"),
+        )
+        self.overview_tree = ttk.Treeview(
+            table_wrap, columns=[c[0] for c in self.overview_columns],
+            show="headings", style="Overview.Treeview", selectmode="browse",
+        )
+        for key, heading, width, minwidth, stretch, anchor in self.overview_columns:
+            self.overview_tree.heading(key, text=heading, anchor="center")
+            self.overview_tree.column(
+                key, width=width, minwidth=minwidth, stretch=stretch, anchor=anchor,
+            )
+        self.overview_tree.tag_configure(
+            "occupied", background="#FDE8E8", foreground=C.RED_DARK,
+        )
+        self.overview_tree.tag_configure(
+            "vacant", background="#E6F6EC", foreground=C.GREEN_DARK,
+        )
+        self.overview_tree.grid(row=0, column=0, sticky="nsew")
+        scrollbar = ttk.Scrollbar(
+            table_wrap, orient="vertical", command=self.overview_tree.yview,
+            style="App.Vertical.TScrollbar",
+        )
+        scrollbar.grid(row=0, column=1, sticky="ns")
+        self.overview_tree.configure(yscrollcommand=scrollbar.set)
+        self.overview_empty_label = tk.Label(
+            table_wrap,
+            text="නිල නිවාස නොමැත.\nNo residences yet.",
+            font=C.F_BODY_BOLD, fg=C.MUTED, bg=C.WHITE, justify="center",
+        )
+
+        # Three large action buttons in one row (and no other service buttons)
+        action_section = tk.Frame(content, bg=C.BG)
+        action_section.grid(row=3, column=0, sticky="ew", pady=(8, 0))
+        for col in range(3):
+            action_section.grid_columnconfigure(col, weight=1, uniform="actions")
+        self.action_frame = action_section
+        service_font = C.font_spec(12, "bold")
+
+        # Sinhala labels wrap onto two short lines so the mapped face fits
+        # each button on 1024x768 screens (where the window is about 974 px wide).
+        self.search_button = make_button(
+            action_section,
+            "සොයන්න සහ තත්ත්වය\nSearch & Status",
+            self.app.show_search, C.PRIMARY, C.PRIMARY_ACTIVE,
+            font=service_font, padx=10, pady=7, fg=C.WHITE,
+        )
+        self.search_button.grid(row=0, column=0, sticky="nsew", padx=(0, 5))
 
         self.add_residence_button = make_button(
-            self.action_frame,
+            action_section,
             "නව නිවාස දත්ත\nAdd New Residence",
             self._on_add_residence, C.GREEN, C.GREEN_ACTIVE,
-            font=C.F_BUTTON_LARGE, padx=12, pady=29, fg=C.WHITE,
+            font=service_font, padx=10, pady=7, fg=C.WHITE,
         )
-        self.add_residence_button.grid(row=0, column=1, sticky="nsew", padx=6)
+        self.add_residence_button.grid(row=0, column=1, sticky="nsew", padx=5)
 
         self.add_officer_button = make_button(
-            self.action_frame,
-            "නිලධාරීන්\nඇතුළත් කිරීම\nAdd User / Officer",
+            action_section,
+            "නිලධාරීන් ඇතුළත් කිරීම\nAdd User / Officer",
             self._on_add_officer, C.ORANGE, C.ORANGE_ACTIVE,
-            font=C.F_BUTTON_LARGE, padx=12, pady=29, fg=C.TEXT_ON_ORANGE,
+            font=service_font, padx=10, pady=7, fg=C.TEXT_ON_ORANGE,
         )
-        self.add_officer_button.grid(row=0, column=2, sticky="nsew", padx=(6, 0))
-
-        self._build_help_strip(action_section)
+        self.add_officer_button.grid(row=0, column=2, sticky="nsew", padx=(5, 0))
 
     def _build_summary_card(self, parent, column, title_si, title_en, color, soft_bg):
         outer = tk.Frame(parent, bg=color)
@@ -176,22 +234,6 @@ class MainMenuScreen(tk.Frame):
         count_label.pack(side="right", padx=(3, 8), pady=8)
         return count_label
 
-    def _build_help_strip(self, parent):
-        strip = tk.Frame(parent, bg="#F8FAFC", highlightbackground=C.BORDER_SOFT,
-                         highlightthickness=1)
-        strip.pack(fill="x", pady=(16, 0))
-        tk.Frame(strip, bg=C.PRIMARY, width=5).pack(side="left", fill="y")
-        tk.Label(
-            strip, text="Search  |  Add  |  Officer",
-            font=C.F_TINY, fg=C.MUTED, bg="#F8FAFC", anchor="e",
-        ).pack(side="right", padx=12, pady=8)
-        tk.Label(
-            strip,
-            text="භාවිතය: 1. රෝහල සොයන්න  2. නිවාසයක් එක් කරන්න  "
-                 "3. නිලධාරියෙක් එක් කරන්න",
-            font=C.F_SMALL, fg=C.TEXT, bg="#F8FAFC", anchor="w",
-        ).pack(side="left", padx=12, pady=8)
-
     # -- actions / refresh ---------------------------------------------------
     def _remember_hospital(self, record):
         if record and record.get("hospital"):
@@ -209,12 +251,16 @@ class MainMenuScreen(tk.Frame):
             on_saved=self._remember_hospital,
         )
 
+    def _on_print_all(self):
+        self.app.print_all_residences(parent=self)
+
     def refresh_summary(self):
         counts = self.app.db.get_counts()
         if self.total_count_label is not None:
             self.total_count_label.configure(text=str(counts["total"]))
             self.vacant_count_label.configure(text=str(counts["vacant"]))
             self.occupied_count_label.configure(text=str(counts["occupied"]))
+        self._refresh_overview()
         try:
             db_name = self.app.db.path.replace("\\", "/").split("/")[-1]
             self.status_right.configure(
@@ -222,6 +268,33 @@ class MainMenuScreen(tk.Frame):
             )
         except Exception:
             self.status_right.configure(text=C.APP_NAME_EN)
+
+    def _refresh_overview(self):
+        """Reload every residence across all hospitals into the live table."""
+        if self.overview_tree is None:
+            return
+        for item in self.overview_tree.get_children():
+            self.overview_tree.delete(item)
+        records = self.app.db.list_all_residences() if self.app.db is not None else []
+        for record in records:
+            occupied = int(record["is_in_use"]) == 1
+            status = (
+                "පදිංචි වී ඇත / Occupied" if occupied else "පුරප්පාඩුයි / Vacant"
+            )
+            self.overview_tree.insert(
+                "", "end", iid=str(record["id"]),
+                values=(
+                    record["hospital"],
+                    record["official_residence"],
+                    record["officer_name"] or "—",
+                    status,
+                ),
+                tags=("occupied",) if occupied else ("vacant",),
+            )
+        if records:
+            self.overview_empty_label.place_forget()
+        else:
+            self.overview_empty_label.place(relx=0.5, rely=0.5, anchor="center")
 
 
 class SearchScreen(tk.Frame):
@@ -281,11 +354,15 @@ class SearchScreen(tk.Frame):
         body.grid_rowconfigure(3, weight=1)
 
         tk.Label(
-            body, text="රෝහල අනුව නිල නිවාස සොයන්න / Find residences by hospital",
+            body,
+            text="රෝහල තෝරන්න — නිල නිවාස ස්වයංක්‍රීයව පෙන්වයි / "
+                 "Select a hospital — residences update automatically",
             font=C.font_spec(12, "bold"), fg=C.HEADER, bg=C.BG, anchor="w",
         ).grid(row=0, column=0, sticky="w", pady=(0, 5))
 
-        # Top search frame: ONLY the hospital combobox and the Search button.
+        # Top filter frame: ONLY the read-only hospital dropdown. Choosing a
+        # hospital refreshes the live banner and table immediately (no Search
+        # button needed).
         self.search_frame = tk.Frame(
             body, bg=C.WHITE, highlightbackground=C.BORDER, highlightthickness=1,
             padx=10, pady=8,
@@ -297,11 +374,6 @@ class SearchScreen(tk.Frame):
         )
         self.hospital_combo.pack(side="left")
         self.hospital_combo.bind("<<ComboboxSelected>>", self._on_hospital_selected)
-        self.search_button = make_button(
-            self.search_frame, "සොයන්න / Search", self._on_search,
-            C.PRIMARY, C.PRIMARY_ACTIVE, font=C.F_BUTTON, padx=22, pady=6,
-        )
-        self.search_button.pack(side="left", padx=(10, 0))
 
         # Two-part occupancy banner
         banner = tk.Frame(body, bg=C.BG)
@@ -465,26 +537,9 @@ class SearchScreen(tk.Frame):
         return rows
 
     def _on_hospital_selected(self, _event=None):
+        """Selecting a hospital immediately refreshes the banner and table."""
         self.app.last_hospital = self.hospital_var.get().strip()
         self._apply_filter()
-
-    def _on_search(self):
-        hospital = self.hospital_var.get().strip()
-        if not hospital:
-            messagebox.showwarning(
-                "රෝහල තෝරන්න / Select Hospital",
-                "කරුණාකර රෝහල් ලැයිස්තුවෙන් රෝහලක් තෝරන්න.\n"
-                "Please select a hospital from the list.",
-                parent=self,
-            )
-            return
-        self.app.last_hospital = hospital
-        rows = self._apply_filter()
-        if rows:
-            first = self.tree.get_children()[0]
-            self.tree.selection_set(first)
-            self.tree.focus(first)
-            self.tree.focus_set()
 
     # -- button handlers -----------------------------------------------------
     def _selected_record(self):
